@@ -317,7 +317,7 @@ mod_mbedtls_x509_crl_free (mod_mbedtls_x509_crl *ca_crl)
 static mod_mbedtls_x509_crl *
 mod_mbedtls_x509_crl_acq (plugin_crl *ssl_ca_crl)
 {
-    mod_mbedtls_x509_crl *ca_crl = ssl_ca_crl->ca_crl;
+    mod_mbedtls_x509_crl *ca_crl = ssl_ca_crl ? ssl_ca_crl->ca_crl : NULL;
     if (ca_crl)
         ++ca_crl->refcnt;
     return ca_crl;
