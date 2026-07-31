@@ -930,7 +930,6 @@ static int cgi_create_env(request_st * const r, handler_ctx * const hctx, buffer
 	env->boffsets = chunk_buffer_acquire();
 	buffer_truncate(env->b, 0);
 	char *args[3];
-	char **envp;
 	{
 		size_t i = 0;
 		http_cgi_opts opts = { 0, 0, NULL, NULL };
@@ -976,11 +975,11 @@ static int cgi_create_env(request_st * const r, handler_ctx * const hctx, buffer
 		 *  in case buffer is reallocated during env creation) */
 		if (__builtin_expect( (env->osize == env->oused), 0))
 			cgi_env_offset_resize(env);
-		envp = (char **)env->offsets;
-		envp[env->oused] = NULL;
-		const uintptr_t baseptr = (uintptr_t)env->b->ptr;
+		char ** const envp = (char **)env->offsets;
+		char * const baseptr = env->b->ptr;
 		for (i = 0; i < env->oused; ++i)
-			env->offsets[i] += baseptr;
+			envp[i] = baseptr + env->offsets[i];
+		envp[env->oused] = NULL;
 
 		/* set up args */
 		i = 0;
@@ -1006,6 +1005,7 @@ static int cgi_create_env(request_st * const r, handler_ctx * const hctx, buffer
 	/*(flag to chdir to script dir on _WIN32)*/
 	int dfd = !buffer_is_blank(cgi_handler) ? -3 : -2;
 	int serrh_fd = r->conf.serrh ? r->conf.serrh->fd : -1;
+	char ** const envp = (char **)env->offsets;
 	pid_t pid =
 	  fdevent_createprocess(args, envp, (intptr_t)to_cgi_fds[0],
 	                        (intptr_t)from_cgi_fds[1], serrh_fd, dfd);
@@ -1033,6 +1033,7 @@ static int cgi_create_env(request_st * const r, handler_ctx * const hctx, buffer
 	}
 
 	int serrh_fd = r->conf.serrh ? r->conf.serrh->fd : -1;
+	char ** const envp = (char **)env->offsets;
 	pid_t pid = (dfd >= 0)
 	  ? fdevent_fork_execve(args[0], args, envp,
 	                        to_cgi_fds[0], from_cgi_fds[1], serrh_fd, dfd)
