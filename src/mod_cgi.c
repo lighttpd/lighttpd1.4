@@ -929,9 +929,7 @@ static int cgi_create_env(request_st * const r, handler_ctx * const hctx, buffer
 	env->b = chunk_buffer_acquire();
 	env->boffsets = chunk_buffer_acquire();
 	buffer_truncate(env->b, 0);
-	char *args[3];
 	{
-		size_t i = 0;
 		http_cgi_opts opts = { 0, 0, NULL, NULL };
 		env->offsets = (uintptr_t *)(void *)env->boffsets->ptr;
 		env->osize = env->boffsets->size/sizeof(*env->offsets);
@@ -977,38 +975,14 @@ static int cgi_create_env(request_st * const r, handler_ctx * const hctx, buffer
 			cgi_env_offset_resize(env);
 		char ** const envp = (char **)env->offsets;
 		char * const baseptr = env->b->ptr;
-		for (i = 0; i < env->oused; ++i)
+		for (size_t i = 0; i < env->oused; ++i)
 			envp[i] = baseptr + env->offsets[i];
 		envp[env->oused] = NULL;
-
-		/* set up args */
-		i = 0;
-
-		if (!buffer_is_blank(cgi_handler)) {
-			args[i++] = cgi_handler->ptr;
-		}
-	  #ifdef _WIN32
-		/* adjust path to scripts run via cygwin program if CYGVOL env is set */
-		if (p->env.cygvol) {
-			buffer *tb = r->tmp_buf;
-			buffer_copy_buffer(tb, p->env.cygvol); /* e.g. "/cygdrive/c" */
-			buffer_append_path_len(tb, BUF_PTR_LEN(&r->physical.path));
-			args[i++] = tb->ptr;
-		}
-		else
-	  #endif
-			args[i++] = r->physical.path.ptr;
-		args[i] = NULL;
 	}
 
   #ifdef _WIN32
 	/*(flag to chdir to script dir on _WIN32)*/
 	int dfd = !buffer_is_blank(cgi_handler) ? -3 : -2;
-	int serrh_fd = r->conf.serrh ? r->conf.serrh->fd : -1;
-	char ** const envp = (char **)env->offsets;
-	pid_t pid =
-	  fdevent_createprocess(args, envp, (intptr_t)to_cgi_fds[0],
-	                        (intptr_t)from_cgi_fds[1], serrh_fd, dfd);
   #else
    #if 0 /*(if cache used, then must skip fdio_close_dirfd(dfd) further below)*/
 	/*(similar to fdevent_open_dirname(), but leveraging stat_cache)*/
@@ -1031,9 +1005,39 @@ static int cgi_create_env(request_st * const r, handler_ctx * const hctx, buffer
 	if (-1 == dfd) {
 		log_perror(r->conf.errh, __FILE__, __LINE__, "open dirname %s failed", r->physical.path.ptr);
 	}
+  #endif
 
 	int serrh_fd = r->conf.serrh ? r->conf.serrh->fd : -1;
+
+	char *args[3];
+	{
+		/* set up args */
+		size_t i = 0;
+
+		if (!buffer_is_blank(cgi_handler)) {
+			args[i++] = cgi_handler->ptr;
+		}
+	  #ifdef _WIN32
+		/* adjust path to scripts run via cygwin program if CYGVOL env is set */
+		if (p->env.cygvol) {
+			buffer *tb = r->tmp_buf;
+			buffer_copy_buffer(tb, p->env.cygvol); /* e.g. "/cygdrive/c" */
+			buffer_append_path_len(tb, BUF_PTR_LEN(&r->physical.path));
+			args[i++] = tb->ptr;
+		}
+		else
+	  #endif
+			args[i++] = r->physical.path.ptr;
+		args[i] = NULL;
+	}
+
 	char ** const envp = (char **)env->offsets;
+
+  #ifdef _WIN32
+	pid_t pid =
+	  fdevent_createprocess(args, envp, (intptr_t)to_cgi_fds[0],
+	                        (intptr_t)from_cgi_fds[1], serrh_fd, dfd);
+  #else
 	pid_t pid = (dfd >= 0)
 	  ? fdevent_fork_execve(args[0], args, envp,
 	                        to_cgi_fds[0], from_cgi_fds[1], serrh_fd, dfd)
