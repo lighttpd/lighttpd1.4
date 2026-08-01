@@ -931,13 +931,13 @@ mod_mbedtls_SNI (void *arg, mbedtls_ssl_context *ssl, const unsigned char *serve
 
     /* use SNI to patch mod_mbedtls config and then reset COMP_HTTP_HOST */
     buffer_copy_string_len_lc(&r->uri.authority, (const char *)servername, len);
-  #if 0
-    /*(r->uri.authority used below for configuration before request read;
-     * revisit for h2)*/
+
+    /*(r->uri.authority used below for configuration before request read)
+     *(r->uri.authority is set here since it is used by config merging,
+     * but r->uri.authority is later overwritten by each HTTP request)*/
     if (0 != http_request_host_policy(&r->uri.authority,
                                       r->conf.http_parseopts, 443))
         return MBEDTLS_ERR_SSL_ILLEGAL_PARAMETER;
-  #endif
 
     const buffer * const ssl_pemfile = hctx->conf.pc->ssl_pemfile;
 

@@ -1858,13 +1858,13 @@ mod_gnutls_SNI(handler_ctx * const hctx,
 
     /* use SNI to patch mod_gnutls config and then reset COMP_HTTP_HOST */
     buffer_copy_string_len_lc(&r->uri.authority, (const char *)servername, len);
-  #if 0
-    /*(r->uri.authority used below for configuration before request read;
-     * revisit for h2)*/
+
+    /*(r->uri.authority used below for configuration before request read)
+     *(r->uri.authority is set here since it is used by config merging,
+     * but r->uri.authority is later overwritten by each HTTP request)*/
     if (0 != http_request_host_policy(&r->uri.authority,
                                       r->conf.http_parseopts, 443))
         return GNUTLS_E_INVALID_REQUEST;
-  #endif
 
     r->conditional_is_valid |= (1 << COMP_HTTP_SCHEME)
                             |  (1 << COMP_HTTP_HOST);
