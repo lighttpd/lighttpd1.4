@@ -68,9 +68,76 @@ li_hmac_md5 (unsigned char digest[MD5_DIGEST_LENGTH],
              const void * const secret, const uint32_t slen,
              const unsigned char * const msg, const uint32_t mlen)
 {
-    struct const_iovec iov[] = { { secret, slen }, { msg, mlen } };
-    MD5_iov(digest, iov, sizeof(iov)/sizeof(*iov));
+  #ifdef USE_LIB_CRYPTO
+   #if defined(USE_NETTLE_CRYPTO)
+    struct hmac_md5_ctx ctx;
+    hmac_md5_set_key(&ctx, slen, (const uint8_t *)secret);
+    hmac_md5_update(&ctx, mlen, (const uint8_t *)msg);
+    #if NETTLE_VERSION_MAJOR >= 4
+    hmac_md5_digest(&ctx, (uint8_t *)digest);
+    #else
+    hmac_md5_digest(&ctx, MD5_DIGEST_LENGTH, (uint8_t *)digest);
+    #endif
     return 1;
+   #elif defined(USE_MBEDTLS_CRYPTO) \
+      && defined(MBEDTLS_MD_C) && defined(MBEDTLS_MD5_C)
+    return 0 ==
+      mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_MD5),
+                      (const unsigned char *)secret, slen,
+                      (const unsigned char *)msg, mlen, digest);
+   #elif defined(USE_WOLFSSL_CRYPTO)
+    Hmac hmac;
+    if (0 != wc_HmacInit(&hmac, NULL, INVALID_DEVID)
+        || wc_HmacSetKey(&hmac, WC_MD5, (const byte *)secret, (word32)slen) < 0
+        || wc_HmacUpdate(&hmac, (const byte *)msg, (word32)mlen) < 0
+        || wc_HmacFinal(&hmac, (byte *)digest) < 0)
+        return 0;
+    return 1;
+   #elif defined(USE_OPENSSL_CRYPTO)
+    evp_siglen_t dlen = MD5_DIGEST_LENGTH;
+    return (NULL != HMAC(EVP_md5(),
+                         (const unsigned char *)secret, (int)slen,
+                         (const unsigned char *)msg, mlen,
+                         digest, &dlen));
+   #elif defined(USE_GNUTLS_CRYPTO)
+    return 0 ==
+      gnutls_hmac_fast(GNUTLS_MAC_MD5,
+                       (const unsigned char *)secret, slen,
+                       (const unsigned char *)msg, mlen, digest);
+   #elif defined(USE_NSS_CRYPTO)
+    /*(HMAC* funcs not public export of libfreebl3.so,
+     * even though nss3/alghmac.h is public (WTH?!))*/
+    #if 0
+    HMACContext *hmac =
+      HMAC_Create(HASH_GetHashObject(HASH_AlgMD5),
+                  (const unsigned char *)secret, slen, PR_FALSE);
+    if (NULL == hmac)
+        return 0;
+    HMAC_Begin(hmac);
+    HMAC_Update(hmac, (const unsigned char *)msg, mlen);
+    unsigned int dlen;
+    int rc = HMAC_Finish(hmac, digest, &dlen, MD5_DIGEST_LENGTH);
+    HMAC_Destroy(hmac, PR_TRUE);
+    return (SECSuccess == rc);
+    #else
+    UNUSED(digest);
+    UNUSED(secret);
+    UNUSED(slen);
+    UNUSED(msg);
+    UNUSED(mlen);
+    return 0;
+    #endif
+   #else
+   #error "unexpected; crypto lib not configured for HMAC MD5"
+   #endif
+  #else
+    UNUSED(digest);
+    UNUSED(secret);
+    UNUSED(slen);
+    UNUSED(msg);
+    UNUSED(mlen);
+    return 0;
+  #endif
 }
 
 
