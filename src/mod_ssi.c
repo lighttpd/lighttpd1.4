@@ -613,6 +613,87 @@ static void mod_ssi_timefmt (buffer * const b, buffer *timefmtb, unix_time64_t t
         buffer_copy_string_len(b, CONST_STR_LEN("(none)"));
 }
 
+/* future: could add struct to support list of decodings, encodings to apply */
+static const struct {
+  const char *var;
+  enum { SSI_ENC_NONE, SSI_ENC_URL, SSI_ENC_ENTITY, SSI_ENC_UNSET } type;
+} encvars[] = {
+  { "url",    SSI_ENC_URL }
+ ,{ "none",   SSI_ENC_NONE }
+ ,{ "entity", SSI_ENC_ENTITY }
+
+ ,{ NULL,     SSI_ENC_UNSET }
+};
+
+__attribute_noinline__
+static int mod_ssi_decenc_parse (request_st * const r, const char * const cmd, const char * const k, const char * const v) {
+    for (int i = 0; encvars[i].var; ++i) {
+        if (0 == strcmp(v, encvars[i].var))
+            return encvars[i].type;
+    }
+    log_error(r->conf.errh, __FILE__, __LINE__,
+      "ssi: unknown attribute for %s %s=%s", cmd, k, v);
+    return SSI_ENC_NONE;
+}
+
+__attribute_noinline__
+static void mod_ssi_decenc_cq_append (chunkqueue * const cq, const char *str, size_t len, const int dec, const int enc) {
+    buffer *tbdec = NULL;
+    buffer *tbenc = NULL;
+
+    if (dec != SSI_ENC_NONE) {
+        tbdec = chunk_buffer_acquire();
+        buffer_append_string_encoded(tbdec, str, len, (dec == SSI_ENC_ENTITY)
+                                                      ? ENCODING_MINIMAL_XML
+                                                      : ENCODING_REL_URI);
+        str = tbdec->ptr;
+        len = buffer_clen(tbdec);
+    }
+
+    if (enc != SSI_ENC_NONE) {
+        tbenc = chunk_buffer_acquire();
+        buffer_append_string_encoded(tbenc, str, len, (enc == SSI_ENC_ENTITY)
+                                                      ? ENCODING_MINIMAL_XML
+                                                      : ENCODING_REL_URI);
+        str = tbenc->ptr;
+        len = buffer_clen(tbenc);
+    }
+
+    chunkqueue_append_mem(cq, str, len);
+
+    if (tbdec) chunk_buffer_release(tbdec);
+    if (tbenc) chunk_buffer_release(tbenc);
+}
+
+__attribute_noinline__
+static void mod_ssi_decenc_buffer_append (buffer * const b, const char *str, size_t len, const int dec, const int enc) {
+    buffer *tbdec = NULL;
+    buffer *tbenc = NULL;
+
+    if (dec != SSI_ENC_NONE) {
+        tbdec = chunk_buffer_acquire();
+        buffer_append_string_encoded(tbdec, str, len, (dec == SSI_ENC_ENTITY)
+                                                      ? ENCODING_MINIMAL_XML
+                                                      : ENCODING_REL_URI);
+        str = tbdec->ptr;
+        len = buffer_clen(tbdec);
+    }
+
+    if (enc != SSI_ENC_NONE) {
+        tbenc = chunk_buffer_acquire();
+        buffer_append_string_encoded(tbenc, str, len, (enc == SSI_ENC_ENTITY)
+                                                      ? ENCODING_MINIMAL_XML
+                                                      : ENCODING_REL_URI);
+        str = tbenc->ptr;
+        len = buffer_clen(tbenc);
+    }
+
+    buffer_append_string_len(b, str, len);
+
+    if (tbdec) chunk_buffer_release(tbdec);
+    if (tbenc) chunk_buffer_release(tbenc);
+}
+
 static int mod_ssi_process_file(request_st *r, handler_ctx *p, struct stat *st);
 
 static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const char ** const l, size_t n, struct stat * const st) {
@@ -715,7 +796,8 @@ static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const c
 	case SSI_ECHO: {
 		/* echo */
 		int var = 0;
-		/* int enc = 0; */
+		int dec = SSI_ENC_NONE;
+		int enc = SSI_ENC_ENTITY;
 		const char *var_val = NULL;
 
 		static const struct {
@@ -744,19 +826,6 @@ static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const c
 			{ NULL, SSI_ECHO_UNSET }
 		};
 
-/*
-		static const struct {
-			const char *var;
-			enum { SSI_ENC_UNSET, SSI_ENC_URL, SSI_ENC_NONE, SSI_ENC_ENTITY } type;
-		} encvars[] = {
-			{ "url",          SSI_ENC_URL },
-			{ "none",         SSI_ENC_NONE },
-			{ "entity",       SSI_ENC_ENTITY },
-
-			{ NULL, SSI_ENC_UNSET }
-		};
-*/
-
 		for (i = 2; i < n; i += 2) {
 			if (0 == strcmp(l[i], "var")) {
 				int j;
@@ -769,17 +838,11 @@ static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const c
 						break;
 					}
 				}
+			/* future: could support multiple comma-separated dec/enc */
+			} else if (0 == strcmp(l[i], "decoding")) {
+				dec = mod_ssi_decenc_parse(r, l[1], l[i], l[i+1]);
 			} else if (0 == strcmp(l[i], "encoding")) {
-/*
-				int j;
-
-				for (j = 0; encvars[j].var; j++) {
-					if (0 == strcmp(l[i+1], encvars[j].var)) {
-						enc = encvars[j].type;
-						break;
-					}
-				}
-*/
+				enc = mod_ssi_decenc_parse(r, l[1], l[i], l[i+1]);
 			} else {
 				log_error(r->conf.errh, __FILE__, __LINE__,
 				  "ssi: unknown attribute for %s %s", l[1], l[i]);
@@ -808,7 +871,7 @@ static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const c
 #else
 			buffer_append_int(tb, st->st_uid);
 #endif
-			chunkqueue_append_mem(cq, BUF_PTR_LEN(tb));
+			mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(tb), dec, enc);
 			break;
 		}
 		case SSI_ECHO_LAST_MODIFIED:
@@ -827,34 +890,34 @@ static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const c
 			char *sl;
 
 			if (NULL == (sl = strrchr(r->physical.path.ptr, '/'))) {
-				chunkqueue_append_mem(cq, BUF_PTR_LEN(&r->physical.path));
+				mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&r->physical.path), dec, enc);
 			} else {
-				chunkqueue_append_mem(cq, sl + 1, strlen(sl + 1));
+				mod_ssi_decenc_cq_append(cq, sl + 1, strlen(sl + 1), dec, enc);
 			}
 			break;
 		}
 		case SSI_ECHO_DOCUMENT_URI: {
-			chunkqueue_append_mem(cq, BUF_PTR_LEN(&r->uri.path));
+			mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&r->uri.path), dec, enc);
 			break;
 		}
 		case SSI_ECHO_SCRIPT_URI: {
 			if (!buffer_is_blank(&r->uri.scheme) && !buffer_is_blank(&r->uri.authority)) {
-				chunkqueue_append_mem(cq, BUF_PTR_LEN(&r->uri.scheme));
+				mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&r->uri.scheme), dec, enc);
 				chunkqueue_append_mem(cq, CONST_STR_LEN("://"));
-				chunkqueue_append_mem(cq, BUF_PTR_LEN(&r->uri.authority));
-				chunkqueue_append_mem(cq, BUF_PTR_LEN(&r->target));
+				mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&r->uri.authority), dec, enc);
+				mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&r->target), dec, enc);
 				if (!buffer_is_blank(&r->uri.query)) {
 					chunkqueue_append_mem(cq, CONST_STR_LEN("?"));
-					chunkqueue_append_mem(cq, BUF_PTR_LEN(&r->uri.query));
+					mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&r->uri.query), dec, enc);
 				}
 			}
 			break;
 		}
 		case SSI_ECHO_SCRIPT_URL: {
-			chunkqueue_append_mem(cq, BUF_PTR_LEN(&r->target));
+			mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&r->target), dec, enc);
 			if (!buffer_is_blank(&r->uri.query)) {
 				chunkqueue_append_mem(cq, CONST_STR_LEN("?"));
-				chunkqueue_append_mem(cq, BUF_PTR_LEN(&r->uri.query));
+				mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&r->uri.query), dec, enc);
 			}
 			break;
 		}
@@ -864,7 +927,7 @@ static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const c
 
 			if (NULL != (ds = (const data_string *)array_get_element_klen(p->ssi_cgi_env, var_val, strlen(var_val))) ||
 			    NULL != (ds = (const data_string *)array_get_element_klen(p->ssi_vars, var_val, strlen(var_val)))) {
-				chunkqueue_append_mem(cq, BUF_PTR_LEN(&ds->value));
+				mod_ssi_decenc_cq_append(cq, BUF_PTR_LEN(&ds->value), dec, enc);
 			} else {
 				chunkqueue_append_mem(cq, CONST_STR_LEN("(none)"));
 			}
@@ -1091,11 +1154,18 @@ static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const c
 	}
 	case SSI_SET: {
 		const char *key = NULL, *val = NULL;
+		int dec = SSI_ENC_NONE;
+		int enc = SSI_ENC_NONE;
 		for (i = 2; i < n; i += 2) {
 			if (0 == strcmp(l[i], "var")) {
 				key = l[i+1];
 			} else if (0 == strcmp(l[i], "value")) {
 				val = l[i+1];
+			/* future: could support multiple comma-separated dec/enc */
+			} else if (0 == strcmp(l[i], "decoding")) {
+				dec = mod_ssi_decenc_parse(r, l[1], l[i], l[i+1]);
+			} else if (0 == strcmp(l[i], "encoding")) {
+				enc = mod_ssi_decenc_parse(r, l[1], l[i], l[i+1]);
 			} else {
 				log_error(r->conf.errh, __FILE__, __LINE__,
 				  "ssi: unknown attribute for %s %s", l[1], l[i]);
@@ -1105,6 +1175,12 @@ static int process_ssi_stmt(request_st * const r, handler_ctx * const p, const c
 		if (p->if_is_false) break;
 
 		if (key && val) {
+			if (dec != SSI_ENC_NONE || enc != SSI_ENC_NONE) {
+				tb = r->tmp_buf;
+				buffer_clear(tb);
+				mod_ssi_decenc_buffer_append(tb, val, strlen(val), dec, enc);
+				val = tb->ptr;
+			}
 			array_set_key_value(p->ssi_vars, key, strlen(key), val, strlen(val));
 		} else if (key || val) {
 			log_error(r->conf.errh, __FILE__, __LINE__,
