@@ -976,7 +976,7 @@ static void config_mimetypes_default(array * const a) {
        ,".mp3",   "audio/mpeg"
        ,".oga",   "audio/ogg"
        ,".ogg",   "audio/ogg"
-       ,".opus",  "audio/opus"
+       ,".opus",  "audio/ogg"
        ,".wav",   "audio/x-wav"
        ,".weba",  "audio/webm"
        ,".ogx",   "application/ogg"
