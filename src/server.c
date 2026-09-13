@@ -567,6 +567,8 @@ static void server_free(server *srv) {
 
 	buffer_free(srv->tmp_buf);
 
+	if (graceful_restart && srv->ev)
+		fdevent_poll(srv->ev, 0); /* handle fds pending close */
 	fdevent_free(srv->ev);
 
 	config_free(srv);
