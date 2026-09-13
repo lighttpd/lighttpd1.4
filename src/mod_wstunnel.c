@@ -1213,6 +1213,8 @@ static int recv_rfc_6455(handler_ctx *hctx) {
                 if (siz < 0x7e)
                     hctx->frame.ctl.siz = siz;
                 else {
+                    if (frame[i] & 0x8) /* control frames (0x8-0xF) */
+                        return wstunnel_err(hctx, 1002, "control frame size invalid");
                     /* MOD_WEBSOCKET_FRAME_LEN16 0x7E */
                     /* MOD_WEBSOCKET_FRAME_LEN63 0x7F */
                     if (siz == MOD_WEBSOCKET_FRAME_LEN16) {
@@ -1233,8 +1235,6 @@ static int recv_rfc_6455(handler_ctx *hctx) {
                     else /* siz == MOD_WEBSOCKET_FRAME_LEN63 */
                         hctx->frame.state =
                           MOD_WEBSOCKET_FRAME_STATE_READ_EX_LENGTH;
-                    if (frame[i] & 0x8) /* control frames (0x8-0xF) */
-                        return wstunnel_err(hctx, 1002, "control frame size invalid");
                 }
                 i += 2;
                 break;
