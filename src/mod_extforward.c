@@ -988,7 +988,7 @@ static handler_t mod_extforward_Forwarded (request_st * const r, plugin_config *
             if (vlen > v+1 && s[v] == '"' && s[vlen-1] == '"') {
                 ++v; --vlen;
                 buffer_copy_string_len_lc(r->http_host, s+v, vlen-v);
-                if (!buffer_backslash_unescape(r->http_host)) {
+                if (v == vlen || !buffer_backslash_unescape(r->http_host)) {
                     return mod_extforward_bad_request(r, __LINE__,
                       "invalid host= value in Forwarded header");
                 }
