@@ -3525,8 +3525,12 @@ mod_openssl_ssl_conf_curves(server *srv, plugin_config_socket *s, const buffer *
       ? ssl_ec_curve->ptr
       :
        #if OPENSSL_VERSION_NUMBER >= 0x30500000L
+        #if !defined(OPENSSL_NO_ML_KEM)
+        #if !defined(OPENSSL_NO_ECX)
         /*"X25519MLKEM768:SecP256r1MLKEM768:"*/
         "X25519MLKEM768:"
+        #endif
+        #endif
        #elif defined(BORINGSSL_API_VERSION) /* for AWS_LC */
         #if defined(SSL_GROUP_X25519_MLKEM768)
         "X25519MLKEM768:"
