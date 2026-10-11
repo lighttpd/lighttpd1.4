@@ -56,6 +56,11 @@
 #include <string.h>
 
 #include <mbedtls/version.h>
+#if MBEDTLS_VERSION_NUMBER >= 0x04000000 /* mbedtls 4.0.0 */
+#ifndef MBEDTLS_USE_PSA_CRYPTO
+#define MBEDTLS_USE_PSA_CRYPTO
+#endif
+#endif
 /*(compatibility while waiting for future mbedtls 3.x interfaces)*/
 #if MBEDTLS_VERSION_NUMBER < 0x03020000 /* mbedtls 3.02.0 */
 #ifndef MBEDTLS_ALLOW_PRIVATE_ACCESS

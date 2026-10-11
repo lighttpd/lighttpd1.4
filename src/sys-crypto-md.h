@@ -194,6 +194,11 @@ SHA512_Update(SHA512_CTX *ctx, const void *data, size_t length)
 #include <mbedtls/version.h>
 /*#include <mbedtls/compat-2.x.h>*//*(func renames ifdef'd below)*/
 
+#if MBEDTLS_VERSION_NUMBER >= 0x04000000 /* mbedtls 4.0.0 */
+#ifndef MBEDTLS_USE_PSA_CRYPTO
+#define MBEDTLS_USE_PSA_CRYPTO
+#endif
+#endif
 #if defined(MBEDTLS_USE_PSA_CRYPTO)
 #include "psa/crypto.h"
 /* Note: psa_crypto_init() MUST be called once before use
