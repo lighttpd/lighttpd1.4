@@ -1135,10 +1135,10 @@ static void unmask_payload(handler_ctx *hctx) {
             /* Duff's device */
             register uint32_t n = ((used >> 2) + 3) / 4;
             switch ((used >> 2) & 3) {
-            case 0: do { *(uint32_t*)p ^= un.u; p += 4;__attribute_fallthrough__
-            case 3:      *(uint32_t*)p ^= un.u; p += 4;__attribute_fallthrough__
-            case 2:      *(uint32_t*)p ^= un.u; p += 4;__attribute_fallthrough__
-            case 1:      *(uint32_t*)p ^= un.u; p += 4;
+            case 0: do { *(uint32_t*)(void *)p ^= un.u; p += 4;__attribute_fallthrough__
+            case 3:      *(uint32_t*)(void *)p ^= un.u; p += 4;__attribute_fallthrough__
+            case 2:      *(uint32_t*)(void *)p ^= un.u; p += 4;__attribute_fallthrough__
+            case 1:      *(uint32_t*)(void *)p ^= un.u; p += 4;
                     } while (--n);
             }
           #else /*(alternative, if compiler does not like Duff's device)*/
