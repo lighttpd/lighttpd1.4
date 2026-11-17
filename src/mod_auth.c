@@ -722,11 +722,13 @@ static handler_t mod_auth_uri_handler(request_st * const r, void *p_d) {
 					return HANDLER_GO_ON;
 				}
 			}
-			/* NOTE: &pconf passed instead of scheme->p_d
-			 * Third-party scheme could access its own static plugin_data config
-			 * or needs to call its own _patch_config() to get its config */
+			/* NOTE: &pconf passed instead of scheme->p_d for schemes
+			 * implemented in mod_auth.c (basic, digest, extern)
+			 * Third-party scheme needs scheme->p_d to call its own
+			 * _patch_config() to get its config */
 			const http_auth_scheme_t * const scheme = dauth->require->scheme;
-			return scheme->checkfn(r, &pconf, dauth->require, pconf.auth_backend);
+			void *sd = (scheme->p_d == p_d) ? &pconf : scheme->p_d;
+			return scheme->checkfn(r, sd, dauth->require, pconf.auth_backend);
 	}
 }
 
