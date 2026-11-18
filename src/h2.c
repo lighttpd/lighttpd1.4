@@ -12,7 +12,7 @@
 #else
 #include <winsock2.h>   /* htonl() */
 #endif
-#include <stdint.h>     /* INT32_MAX INT32_MIN */
+#include <stdint.h>     /* INT32_MAX INT32_MIN UINT32_MAX */
 #include <stdlib.h>
 #include <string.h>
 
@@ -3110,20 +3110,18 @@ h2_send_cqdata (request_st * const r, connection * const con, chunkqueue * const
     /*      (and would also have to add check for trailers before END_STREAM) */
 
     /* adjust stream and connection windows */
-    /*assert(dlen <= INT32_MAX);*//* dlen should be <= MAX_WRITE_LIMIT */
     request_st * const h2r = &con->request;
-    if (r->x.h2.swin   < 0) return 0;
-    if (h2r->x.h2.swin < 0) return 0;
-    if ((int32_t)dlen > r->x.h2.swin)   dlen = (uint32_t)r->x.h2.swin;
-    if ((int32_t)dlen > h2r->x.h2.swin) dlen = (uint32_t)h2r->x.h2.swin;
+    int32_t lim = r->x.h2.swin < h2r->x.h2.swin ? r->x.h2.swin : h2r->x.h2.swin;
+    if (lim <= 0) return 0;
     const off_t cqlen = chunkqueue_length(cq);
+    if (dlen > (uint32_t)lim) dlen = (uint32_t)lim;
     if ((int32_t)dlen > cqlen) dlen = (uint32_t)cqlen;
   #ifndef H2SPEC
     /*(note: must temporarily disable next line when running h2spec since
      * some h2spec tests expect 1-byte DATA frame, not a deferred response)*/
-    else if (dlen < 2048 && cqlen >= 2048) return 0;
+    /*(peer window too small if lim < 2048; check to avoid CPU spin)*/
+    else if (dlen < 2048 && cqlen >= 2048) return (lim < 2048) ? 0 : UINT32_MAX;
   #endif
-    if (0 == dlen) return 0;
 
     /* XXX: future: should have an interface which processes chunkqueue
      * and takes string refs to mmap FILE_CHUNK to avoid extra copying
@@ -3671,7 +3669,7 @@ h2_process_streams (connection * const con,
                     uint32_t dlen = (r->x.h2.prio & 1) ? 32768-18 : 8192;
                     if (dlen > (uint32_t)max_bytes) dlen = (uint32_t)max_bytes;
                     dlen = h2_send_cqdata(r, con, &r->write_queue, dlen);
-                    max_bytes -= (off_t)dlen;
+                    if (dlen != UINT32_MAX) max_bytes -= (off_t)dlen;
                     if (!chunkqueue_is_empty(&r->write_queue)) {
                         /*(do not resched (spin) if swin empty window)*/
                         if (dlen || r->write_queue.first->file.busy)
