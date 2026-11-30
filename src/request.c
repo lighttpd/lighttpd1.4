@@ -1026,6 +1026,7 @@ int http_request_parse_target(request_st * const r, int scheme_port) {
     /* take initial scheme value from connection-level state
      * (request r->uri.scheme can be overwritten for later,
      *  for example by mod_extforward or mod_magnet) */
+    r->proto_default_port = (uint16_t)scheme_port;
     buffer_copy_string_len(&r->uri.scheme, "https", scheme_port == 443 ? 5 : 4);
 
     buffer * const target = &r->target;
