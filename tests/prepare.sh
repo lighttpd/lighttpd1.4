@@ -54,6 +54,7 @@ touch "${tmpdir}/servers/www.example.org/pages/image.jpg" \
       "${tmpdir}/servers/www.example.org/pages/subdir/access.txt" \
       "${tmpdir}/servers/www.example.org/pages/subdir/modification.txt"
 echo "12345" > "${tmpdir}/servers/123.example.org/pages/12345.txt"
+echo "scheme-test" > "${tmpdir}/servers/www.example.org/pages/scheme-test.txt"
 echo "12345" > "${tmpdir}/servers/123.example.org/pages/12345.html"
 echo "12345" > "${tmpdir}/servers/123.example.org/pages/dummyfile.bla"
 echo "12345" > "${tmpdir}/servers/123.example.org/pages/range.disabled"

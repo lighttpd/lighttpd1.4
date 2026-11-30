@@ -123,7 +123,7 @@ request_reset (request_st * const r)
     r->http_method = HTTP_METHOD_UNSET;
     r->http_version = HTTP_VERSION_UNSET;
 
-    /*con->proto_default_port = 80;*//*set to default in connection_accepted()*/
+    r->proto_default_port = 0; /* set while parsing the next request */
 
     r->http_host = NULL;
     r->reqbody_length = 0;
