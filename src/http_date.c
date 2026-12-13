@@ -39,8 +39,9 @@ static const char datestrs[] =
 
 __attribute_cold__
 static const char *
-http_date_parse_RFC_850 (const char *s, struct tm * const tm)
+http_date_parse_RFC_850 (const char *s, const uint32_t len, struct tm * const tm)
 {
+    const char * const end = s + len;
     /* RFC 7231 7.1.1.1.
      *   Recipients of a timestamp value in rfc850-date format, which uses a
      *   two-digit year, MUST interpret a timestamp that appears to be more
@@ -82,7 +83,8 @@ http_date_parse_RFC_850 (const char *s, struct tm * const tm)
     if (7 == tm->tm_wday) return NULL;
 
     s += 3;
-    while (*s != ',' && *s != '\0') ++s;
+    while (s < end && *s != ',' && *s != '\0') ++s;
+    if ((size_t)(end - s) < 24) return NULL;
 
     if (s[0] != ',' || s[1] != ' '
         || !light_isdigit(s[2]) || !light_isdigit(s[3]))
@@ -258,9 +260,11 @@ http_date_str_to_tm (const char * const s, const uint32_t len,
     if (len == 29)
         return http_date_parse_IMF_fixdate(s, tm);
     else if (len > 29)
-        return http_date_parse_RFC_850(s, tm);
-    else /* len < 29 */
+        return http_date_parse_RFC_850(s, len, tm);
+    else if (len >= 24) /* 24 <= len < 29 */
         return http_date_parse_asctime(s, tm);
+    else
+        return NULL;
 }
 
 
