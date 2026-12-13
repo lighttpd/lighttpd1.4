@@ -63,10 +63,30 @@ static void test_array_set_key_value (void) {
     array_free(a);
 }
 
+static void test_array_match_empty (void) {
+    array *a = array_init(0);
+    buffer *empty = buffer_init();
+
+    array_set_key_value(a, CONST_STR_LEN(""), CONST_STR_LEN(""));
+    assert(NULL != array_match_key_prefix(a, empty));
+    assert(NULL != array_match_key_prefix_nc(a, empty));
+    assert(NULL != array_match_value_prefix(a, empty));
+    assert(NULL != array_match_value_prefix_nc(a, empty));
+    assert(NULL != array_match_key_suffix(a, empty));
+    assert(NULL != array_match_key_suffix_nc(a, empty));
+    assert(NULL != array_match_value_suffix(a, empty));
+    assert(NULL != array_match_value_suffix_nc(a, empty));
+    assert(NULL != array_match_path_or_ext(a, empty));
+
+    buffer_free(empty);
+    array_free(a);
+}
+
 void test_array (void);
 void test_array (void)
 {
     test_array_get_int_ptr();
     test_array_insert_value();
     test_array_set_key_value();
+    test_array_match_empty();
 }

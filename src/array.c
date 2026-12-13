@@ -515,7 +515,7 @@ array_match_key_prefix_klen (const array * const a, const char * const s, const 
     for (uint32_t i = 0; i < a->used; ++i) {
         const buffer * const key = &a->data[i]->key;
         const uint32_t klen = buffer_clen(key);
-        if (klen <= slen && 0 == memcmp(s, key->ptr, klen))
+        if (klen <= slen && (0 == klen || 0 == memcmp(s, key->ptr, klen)))
             return a->data[i];
     }
     return NULL;
@@ -527,7 +527,7 @@ array_match_key_prefix_nc_klen (const array * const a, const char * const s, con
     for (uint32_t i = 0; i < a->used; ++i) {
         const buffer * const key = &a->data[i]->key;
         const uint32_t klen = buffer_clen(key);
-        if (klen <= slen && buffer_eq_icase_ssn(s, key->ptr, klen))
+        if (klen <= slen && (0 == klen || buffer_eq_icase_ssn(s, key->ptr, klen)))
             return a->data[i];
     }
     return NULL;
@@ -556,7 +556,7 @@ array_match_value_prefix (const array * const a, const buffer * const b)
     for (uint32_t i = 0; i < a->used; ++i) {
         const buffer * const value = &((data_string *)a->data[i])->value;
         const uint32_t vlen = buffer_clen(value);
-        if (vlen <= blen && 0 == memcmp(b->ptr, value->ptr, vlen))
+        if (vlen <= blen && (0 == vlen || 0 == memcmp(b->ptr, value->ptr, vlen)))
             return value;
     }
     return NULL;
@@ -570,7 +570,7 @@ array_match_value_prefix_nc (const array * const a, const buffer * const b)
     for (uint32_t i = 0; i < a->used; ++i) {
         const buffer * const value = &((data_string *)a->data[i])->value;
         const uint32_t vlen = buffer_clen(value);
-        if (vlen <= blen && buffer_eq_icase_ssn(b->ptr, value->ptr, vlen))
+        if (vlen <= blen && (0 == vlen || buffer_eq_icase_ssn(b->ptr, value->ptr, vlen)))
             return value;
     }
     return NULL;
@@ -585,7 +585,7 @@ array_match_key_suffix (const array * const a, const buffer * const b)
     for (uint32_t i = 0; i < a->used; ++i) {
         const buffer * const key = &a->data[i]->key;
         const uint32_t klen = buffer_clen(key);
-        if (klen <= blen && 0 == memcmp(end - klen, key->ptr, klen))
+        if (klen <= blen && (0 == klen || 0 == memcmp(end - klen, key->ptr, klen)))
             return a->data[i];
     }
     return NULL;
@@ -600,7 +600,7 @@ array_match_key_suffix_nc (const array * const a, const buffer * const b)
     for (uint32_t i = 0; i < a->used; ++i) {
         const buffer * const key = &a->data[i]->key;
         const uint32_t klen = buffer_clen(key);
-        if (klen <= blen && buffer_eq_icase_ssn(end - klen, key->ptr, klen))
+        if (klen <= blen && (0 == klen || buffer_eq_icase_ssn(end - klen, key->ptr, klen)))
             return a->data[i];
     }
     return NULL;
@@ -615,7 +615,7 @@ array_match_value_suffix (const array * const a, const buffer * const b)
     for (uint32_t i = 0; i < a->used; ++i) {
         const buffer * const value = &((data_string *)a->data[i])->value;
         const uint32_t vlen = buffer_clen(value);
-        if (vlen <= blen && 0 == memcmp(end - vlen, value->ptr, vlen))
+        if (vlen <= blen && (0 == vlen || 0 == memcmp(end - vlen, value->ptr, vlen)))
             return value;
     }
     return NULL;
@@ -630,7 +630,7 @@ array_match_value_suffix_nc (const array * const a, const buffer * const b)
     for (uint32_t i = 0; i < a->used; ++i) {
         const buffer * const value = &((data_string *)a->data[i])->value;
         const uint32_t vlen = buffer_clen(value);
-        if (vlen <= blen && buffer_eq_icase_ssn(end - vlen, value->ptr, vlen))
+        if (vlen <= blen && (0 == vlen || buffer_eq_icase_ssn(end - vlen, value->ptr, vlen)))
             return value;
     }
     return NULL;
@@ -646,8 +646,9 @@ array_match_path_or_ext (const array * const a, const buffer * const b)
         const buffer * const key = &a->data[i]->key;
         const uint32_t klen = buffer_clen(key);
         if (klen <= blen
-            && 0 == memcmp((*(key->ptr) == '/' ? b->ptr : b->ptr + blen - klen),
-                           key->ptr, klen))
+            && (0 == klen
+                || 0 == memcmp((*(key->ptr) == '/' ? b->ptr : b->ptr + blen - klen),
+                               key->ptr, klen)))
             return a->data[i];
     }
     return NULL;

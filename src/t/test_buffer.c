@@ -216,6 +216,35 @@ static void test_light_iscntrl_or_utf8_invalid_byte(void) {
         assert(light_iscntrl_or_utf8_invalid_byte(i));
 }
 
+static void test_buffer_empty_and_null_len0(void) {
+    buffer *a = buffer_init();
+    buffer *b = buffer_init();
+
+    assert(buffer_is_equal(a, b));
+    buffer_copy_buffer(b, a);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("")));
+    buffer_append_buffer(b, a);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("")));
+    buffer_copy_string_len(b, NULL, 0);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("")));
+    buffer_append_string_len(b, NULL, 0);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("")));
+    buffer_append_str2(b, NULL, 0, "xy", 2);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("xy")));
+    buffer_append_str3(b, NULL, 0, "z", 1, NULL, 0);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("xyz")));
+    buffer_substr_replace(b, 1, 1, a);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("xz")));
+    buffer_clear(b);
+    buffer_append_path_len(b, NULL, 0);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("/")));
+    buffer_copy_path_len2(b, NULL, 0, NULL, 0);
+    assert(buffer_eq_slen(b, CONST_STR_LEN("/")));
+
+    buffer_free(a);
+    buffer_free(b);
+}
+
 void test_buffer (void);
 void test_buffer (void)
 {
@@ -227,4 +256,5 @@ void test_buffer (void)
 	test_light_isprint();
 	test_light_iscntrl();
 	test_light_iscntrl_or_utf8_invalid_byte();
+	test_buffer_empty_and_null_len0();
 }
