@@ -149,7 +149,7 @@ static buffer * mod_evhost_parse_pattern(const char *ptr) {
 		++used;
 	}
 
-	buffer * const path_pieces = ck_malloc((used+1) * sizeof(buffer));
+	buffer * const path_pieces = ck_calloc(used+1, sizeof(buffer));
 	return memcpy(path_pieces, bptr, (used+1) * sizeof(buffer));
 }
 

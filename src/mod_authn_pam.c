@@ -148,7 +148,7 @@ SETDEFAULTS_FUNC(mod_authn_pam_set_defaults) {
 static int mod_authn_pam_fn_conv(int num_msg, const struct pam_message **msg, struct pam_response **resp, void *appdata_ptr)  {
     const char * const pw = (char *)appdata_ptr;
     struct pam_response * const pr = *resp =
-      (struct pam_response *)ck_malloc(num_msg * sizeof(struct pam_response));
+      (struct pam_response *)ck_calloc(num_msg, sizeof(struct pam_response));
     for (int i = 0; i < num_msg; ++i) {
         const int style = msg[i]->msg_style;
         pr[i].resp_retcode = 0;
