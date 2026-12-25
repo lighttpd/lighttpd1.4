@@ -141,6 +141,14 @@ int getopt (int argc, char * const argv[], const char *optstring)
 # include <priv.h>
 #endif
 
+#if defined(__linux__) && defined(HAVE_SYS_PRCTL_H) && defined(PR_SET_NO_NEW_PRIVS)
+# include <sys/syscall.h>
+# ifdef __NR_landlock_create_ruleset
+#  include <linux/landlock.h>
+#  define HAVE_LANDLOCK 1
+# endif
+#endif
+
 #ifdef HAVE_MALLOC_H
 #ifndef LIGHTTPD_STATIC
 #ifdef HAVE_DLFCN_H
@@ -179,6 +187,7 @@ static const struct http_dispatch h1_1_dispatch_table = {
 };
 
 static int oneshot_fd = 0;
+static int landlocked = 0;
 static int oneshot_fdout = -1;
 static fdnode *oneshot_fdn = NULL;
 static int (*oneshot_read_cq)(connection *con, chunkqueue *cq, off_t max_bytes);
@@ -471,8 +480,8 @@ server_epoch_secs (server * const srv, unix_time64_t mono_ts_delta)
           "warning: clock jumped %lld secs",
           (long long)((int64_t)new_ts_adj - (int64_t)cur_ts));
 
-        /* graceful restart not available if chroot'ed */
-        if (srv->srvconf.changeroot)
+        /* graceful restart not available if chroot'ed or sandboxed */
+        if (srv->srvconf.changeroot || landlocked)
             return new_ts;
 
         int delta =                             /*(30 mins default)*/
@@ -604,6 +613,213 @@ static void server_pid_file_remove(server *srv) {
 		}
 	}
 }
+
+#ifdef HAVE_LANDLOCK
+
+/* access rights added to Landlock after the first version (ABI 1) */
+#ifndef LANDLOCK_ACCESS_FS_REFER
+#define LANDLOCK_ACCESS_FS_REFER     (1ULL << 13) /* ABI 2 */
+#endif
+#ifndef LANDLOCK_ACCESS_FS_TRUNCATE
+#define LANDLOCK_ACCESS_FS_TRUNCATE  (1ULL << 14) /* ABI 3 */
+#endif
+#ifndef LANDLOCK_ACCESS_FS_IOCTL_DEV
+#define LANDLOCK_ACCESS_FS_IOCTL_DEV (1ULL << 15) /* ABI 5 */
+#endif
+
+#define LANDLOCK_FS_ABI1 \
+  ( LANDLOCK_ACCESS_FS_EXECUTE \
+  | LANDLOCK_ACCESS_FS_WRITE_FILE \
+  | LANDLOCK_ACCESS_FS_READ_FILE \
+  | LANDLOCK_ACCESS_FS_READ_DIR \
+  | LANDLOCK_ACCESS_FS_REMOVE_DIR \
+  | LANDLOCK_ACCESS_FS_REMOVE_FILE \
+  | LANDLOCK_ACCESS_FS_MAKE_CHAR \
+  | LANDLOCK_ACCESS_FS_MAKE_DIR \
+  | LANDLOCK_ACCESS_FS_MAKE_REG \
+  | LANDLOCK_ACCESS_FS_MAKE_SOCK \
+  | LANDLOCK_ACCESS_FS_MAKE_FIFO \
+  | LANDLOCK_ACCESS_FS_MAKE_BLOCK \
+  | LANDLOCK_ACCESS_FS_MAKE_SYM )
+
+/* access rights which apply to a file; the others apply only to a directory */
+#define LANDLOCK_FS_FILE \
+  ( LANDLOCK_ACCESS_FS_EXECUTE \
+  | LANDLOCK_ACCESS_FS_WRITE_FILE \
+  | LANDLOCK_ACCESS_FS_READ_FILE \
+  | LANDLOCK_ACCESS_FS_TRUNCATE \
+  | LANDLOCK_ACCESS_FS_IOCTL_DEV )
+
+#define LANDLOCK_FS_R \
+  ( LANDLOCK_ACCESS_FS_READ_FILE \
+  | LANDLOCK_ACCESS_FS_READ_DIR )
+
+#define LANDLOCK_FS_W \
+  ( LANDLOCK_ACCESS_FS_WRITE_FILE \
+  | LANDLOCK_ACCESS_FS_REMOVE_DIR \
+  | LANDLOCK_ACCESS_FS_REMOVE_FILE \
+  | LANDLOCK_ACCESS_FS_MAKE_DIR \
+  | LANDLOCK_ACCESS_FS_MAKE_REG \
+  | LANDLOCK_ACCESS_FS_MAKE_SOCK \
+  | LANDLOCK_ACCESS_FS_MAKE_FIFO \
+  | LANDLOCK_ACCESS_FS_MAKE_SYM \
+  | LANDLOCK_ACCESS_FS_REFER \
+  | LANDLOCK_ACCESS_FS_TRUNCATE )
+
+#define LANDLOCK_FS_X \
+  ( LANDLOCK_ACCESS_FS_EXECUTE )
+
+__attribute_cold__
+static int server_landlock_path (server * const srv, const int ruleset_fd, const char * const path, uint64_t access, const uint64_t handled) {
+    struct landlock_path_beneath_attr attr;
+    struct stat st;
+    int rc = -1;
+    attr.parent_fd = open(path, O_PATH | O_CLOEXEC);
+    if (-1 == attr.parent_fd || 0 != fstat(attr.parent_fd, &st)) {
+        log_perror(srv->errh, __FILE__, __LINE__,
+          "server.landlock-paths: %s", path);
+    }
+    else {
+        if (!S_ISDIR(st.st_mode)) access &= LANDLOCK_FS_FILE;
+        attr.allowed_access = access & handled;
+        rc = (0 == attr.allowed_access) /*(nothing to allow on this kernel)*/
+          ? 0
+          : (int)syscall(__NR_landlock_add_rule, ruleset_fd,
+                         LANDLOCK_RULE_PATH_BENEATH, &attr, 0);
+        if (0 != rc)
+            log_perror(srv->errh, __FILE__, __LINE__,
+              "landlock_add_rule() %s", path);
+    }
+    if (-1 != attr.parent_fd) close(attr.parent_fd);
+    return rc;
+}
+
+__attribute_cold__
+static int server_landlock_rules (server * const srv, const int ruleset_fd, const uint64_t handled) {
+    /* paths listed in server.landlock-paths */
+    const array * const a = srv->srvconf.landlock_paths;
+    for (uint32_t i = 0; i < a->used; ++i) {
+        const data_string * const ds = (const data_string *)a->data[i];
+        uint64_t access = 0;
+        for (const char *s = ds->value.ptr; *s; ++s) {
+            switch (*s) {
+              case 'r': access |= LANDLOCK_FS_R; break;
+              case 'w': access |= LANDLOCK_FS_W; break;
+              case 'x': access |= LANDLOCK_FS_X; break;
+              default:
+                log_error(srv->errh, __FILE__, __LINE__,
+                  "server.landlock-paths: unrecognized access \"%s\" for %s "
+                  "(expecting one or more of: r w x)",
+                  ds->value.ptr, ds->key.ptr);
+                return -1;
+            }
+        }
+        if (0 == access) {
+            log_error(srv->errh, __FILE__, __LINE__,
+              "server.landlock-paths: no access given for %s", ds->key.ptr);
+            return -1;
+        }
+        if (0 != server_landlock_path(srv,ruleset_fd,ds->key.ptr,access,handled))
+            return -1;
+    }
+
+    /* log files are reopened by name to cycle logs: allow creating files in
+     * and writing to files in the directories of open log files */
+    buffer * const tb = srv->tmp_buf;
+    const char *fn;
+    for (uint32_t i = 0; NULL != (fn = fdlog_files_fn(i)); ++i) {
+        const char * const slash = strrchr(fn, '/');
+        if (NULL == slash)
+            buffer_copy_string_len(tb, CONST_STR_LEN("."));
+        else
+            buffer_copy_string_len(tb, fn, slash == fn ? 1 : (size_t)(slash-fn));
+        if (0 != server_landlock_path(srv, ruleset_fd, tb->ptr,
+                                      LANDLOCK_ACCESS_FS_WRITE_FILE
+                                      | LANDLOCK_ACCESS_FS_MAKE_REG, handled))
+            return -1;
+    }
+
+    /* temporary files for request and response bodies (server.upload-dirs) */
+    const array * const dirs = srv->srvconf.upload_tempdirs;
+    for (uint32_t i = 0; i < dirs->used; ++i) {
+        const data_string * const ds = (const data_string *)dirs->data[i];
+        if (0 != server_landlock_path(srv, ruleset_fd, ds->value.ptr,
+                                      LANDLOCK_ACCESS_FS_READ_FILE
+                                      | LANDLOCK_ACCESS_FS_WRITE_FILE
+                                      | LANDLOCK_ACCESS_FS_MAKE_REG
+                                      | LANDLOCK_ACCESS_FS_REMOVE_FILE
+                                      | LANDLOCK_ACCESS_FS_TRUNCATE, handled))
+            return -1;
+    }
+
+    /* /dev/null is opened as needed, e.g. for CGI without a request body */
+    return server_landlock_path(srv, ruleset_fd, "/dev/null",
+                                LANDLOCK_ACCESS_FS_READ_FILE
+                                | LANDLOCK_ACCESS_FS_WRITE_FILE, handled);
+}
+
+__attribute_cold__
+static int server_landlock_restrict (server * const srv) {
+    /* Restrict access to the file system to the paths in server.landlock-paths
+     * for this process and for all processes it creates (workers, CGI, ...).
+     * The restriction can not be lifted afterwards. */
+    const int abi = (int)syscall(__NR_landlock_create_ruleset, NULL, 0,
+                                 LANDLOCK_CREATE_RULESET_VERSION);
+    if (abi < 1) {
+        if (errno == ENOSYS || errno == EOPNOTSUPP) {
+            log_notice(srv->errh, __FILE__, __LINE__,
+              "Landlock is not available; server.landlock-paths is ignored");
+            return 0;
+        }
+        log_perror(srv->errh, __FILE__, __LINE__, "landlock_create_ruleset()");
+        return -1;
+    }
+
+    struct landlock_ruleset_attr attr;
+    memset(&attr, 0, sizeof(attr));
+    attr.handled_access_fs = LANDLOCK_FS_ABI1;
+    if (abi >= 2) attr.handled_access_fs |= LANDLOCK_ACCESS_FS_REFER;
+    if (abi >= 3) attr.handled_access_fs |= LANDLOCK_ACCESS_FS_TRUNCATE;
+    if (abi >= 5) attr.handled_access_fs |= LANDLOCK_ACCESS_FS_IOCTL_DEV;
+
+    /*(pass only the first member; the others need a newer kernel)*/
+    const int ruleset_fd =
+      (int)syscall(__NR_landlock_create_ruleset, &attr,
+                   sizeof(attr.handled_access_fs), 0);
+    if (-1 == ruleset_fd) {
+        log_perror(srv->errh, __FILE__, __LINE__, "landlock_create_ruleset()");
+        return -1;
+    }
+
+    int rc = server_landlock_rules(srv, ruleset_fd, attr.handled_access_fs);
+    if (0 == rc) {
+        if (0 != prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) {
+            log_perror(srv->errh, __FILE__, __LINE__,
+              "prctl(PR_SET_NO_NEW_PRIVS)");
+            rc = -1;
+        }
+        else if (0 != syscall(__NR_landlock_restrict_self, ruleset_fd, 0)) {
+            log_perror(srv->errh, __FILE__, __LINE__,
+              "landlock_restrict_self()");
+            rc = -1;
+        }
+        else
+            landlocked = 1;
+    }
+    close(ruleset_fd);
+    return rc;
+}
+
+#else
+
+__attribute_cold__
+static int server_landlock_restrict (server * const srv) {
+    log_notice(srv->errh, __FILE__, __LINE__,
+      "Landlock is not available; server.landlock-paths is ignored");
+    return 0;
+}
+
+#endif /* HAVE_LANDLOCK */
 
 __attribute_cold__
 static int server_pid_file_open(server * const srv, int i_am_root) {
@@ -1271,8 +1487,10 @@ static void server_graceful_state (server *srv) {
 
     log_notice(srv->errh,__FILE__,__LINE__,"[note] graceful shutdown started");
 
-    /* no graceful restart if chroot()ed, if oneshot mode, or if idle timeout */
-    if (srv->srvconf.changeroot || oneshot_fd || 2 == graceful_shutdown)
+    /* no graceful restart if chroot()ed, if sandboxed (config and modules
+     * might not be readable), if oneshot mode, or if idle timeout */
+    if (srv->srvconf.changeroot || landlocked
+        || oneshot_fd || 2 == graceful_shutdown)
         graceful_restart = 0;
 
     if (graceful_restart) {
@@ -1986,6 +2204,10 @@ static int server_main_setup (server * const srv, int argc, char **argv) {
 		/*printf("Preflight OK");*//*(stdout reopened to /dev/null)*/
 		return 0;
 	}
+
+	/* after modules have opened what they need at startup, before workers */
+	if (srv->srvconf.landlock_paths && 0 != server_landlock_restrict(srv))
+		return -1;
 
 
 #ifdef HAVE_FORK

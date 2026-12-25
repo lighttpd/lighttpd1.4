@@ -746,6 +746,9 @@ static int config_insert_srvconf(server *srv) {
      ,{ CONST_STR_LEN("server.feature-flags"),
         T_CONFIG_ARRAY_KVANY,
         T_CONFIG_SCOPE_SERVER }
+     ,{ CONST_STR_LEN("server.landlock-paths"),
+        T_CONFIG_ARRAY_KVSTRING,
+        T_CONFIG_SCOPE_SERVER }
      ,{ NULL, 0,
         T_CONFIG_UNSET,
         T_CONFIG_SCOPE_UNSET }
@@ -911,6 +914,10 @@ static int config_insert_srvconf(server *srv) {
                         http_request_trailer_set_whitelist(trailer_whitelist);
                     }
                 }
+                break;
+              case 33:/* server.landlock-paths */
+                if (cpv->v.a->used)
+                    srv->srvconf.landlock_paths = cpv->v.a;
                 break;
               default:/* should not happen */
                 break;

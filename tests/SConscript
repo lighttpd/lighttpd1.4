@@ -8,6 +8,8 @@ extra_dist = Split(' \
 	condition.conf \
 	core-condition.t \
 	fastcgi-responder.conf \
+	landlock.conf \
+	landlock.t \
 	LightyTest.pm \
 	lighttpd.conf \
 	lighttpd.htpasswd \

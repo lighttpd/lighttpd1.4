@@ -126,6 +126,7 @@ typedef struct {
 	const buffer *groupname;
 	const buffer *network_backend;
 	const array *feature_flags;
+	const array *landlock_paths;
 	const char *event_handler;
 	const char *modules_dir;
 	buffer *pid_file;
