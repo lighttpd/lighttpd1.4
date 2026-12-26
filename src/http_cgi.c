@@ -143,8 +143,34 @@ http_cgi_check_other_conflict (request_st * const r, const buffer * const key, b
          * different translated "other" header which used '-' */
         else if (http_header_request_get(r, HTTP_HEADER_OTHER, p, len))
             rc |= 1;
-        /* note: code here does not detect conflicts between "other" headers
-         * where non-alphanumerics (other than '-') were encoded to '_' */
+    }
+
+    /* check for conflicts between distinct header names which encode
+    * to the same CGI variable name, e.g. "X_Auth_User" and
+    * "X.Auth.User" or "X+Auth+User" (non-alphanumerics other than
+    * '-' are also encoded to '_') */
+    if (0 == rc) {
+        for (uint32_t n = 0; n < r->rqst_headers.used; ++n) {
+            const data_string * const ds =
+            (const data_string *)r->rqst_headers.data[n];
+            if (buffer_is_unset(&ds->key)
+                || buffer_clen(&ds->key) != len
+                || buffer_eq_icase_slen(&ds->key, key->ptr, len))
+                continue;
+            uint32_t i;
+            for (i = 0; i < len; ++i) {
+                const unsigned char a =
+                ((const unsigned char *)key->ptr)[i];
+                const unsigned char b =
+                ((const unsigned char *)ds->key.ptr)[i];
+                const unsigned char ea = light_isalpha(a) ? a & ~0x20
+                                    : light_isdigit(a) ? a : '_';
+                const unsigned char eb = light_isalpha(b) ? b & ~0x20
+                                    : light_isdigit(b) ? b : '_';
+                if (ea != eb) break;
+            }
+            if (i == len) { rc |= 1; break; }
+        }
     }
 
     /* translate string '-' back to '_' to restore varname */
