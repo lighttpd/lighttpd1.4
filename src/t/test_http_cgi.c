@@ -91,6 +91,21 @@ static void test_http_cgi_check_other_conflict (request_st * const r) {
     http_cgi_encode_varname(tb, BUF_PTR_LEN(field_name), 1);
     assert(1 == http_cgi_check_other_conflict(r, field_name, tb));
 
+    /* reject conflicts between "other" headers where neither name
+    * uses '-' in places that become '_' in varname encoding */
+    http_header_request_set(r, HTTP_HEADER_OTHER,
+                            CONST_STR_LEN("Other_Thing"),
+                            CONST_STR_LEN("."));
+    buffer_copy_string_len(field_name, CONST_STR_LEN("Other.Thing"));
+    http_cgi_encode_varname(tb, BUF_PTR_LEN(field_name), 1);
+    assert(1 == http_cgi_check_other_conflict(r, field_name, tb));
+    buffer_copy_string_len(field_name, CONST_STR_LEN("Other+Thing"));
+    http_cgi_encode_varname(tb, BUF_PTR_LEN(field_name), 1);
+    assert(1 == http_cgi_check_other_conflict(r, field_name, tb));
+    buffer_copy_string_len(field_name, CONST_STR_LEN("Other_Thing"));
+    http_cgi_encode_varname(tb, BUF_PTR_LEN(field_name), 1);
+    assert(0 == http_cgi_check_other_conflict(r, field_name, tb));
+
     buffer_free(field_name);
 }
 
