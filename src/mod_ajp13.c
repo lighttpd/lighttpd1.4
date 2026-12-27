@@ -734,8 +734,9 @@ ajp13_expand_headers (buffer * const b, handler_ctx * const hctx, uint32_t plen)
 
         if (plen < 2) break;
         plen -= 2;
+        uint32_t nhdrs = ajp13_dec_uint16(ptr);
         ptr += 2;
-        for (uint32_t nhdrs = ajp13_dec_uint16(ptr); nhdrs; --nhdrs) {
+        for (; nhdrs; --nhdrs) {
             if (plen < 2) break;
             plen -= 2;
             len = ajp13_dec_uint16(ptr);
@@ -844,6 +845,11 @@ ajp13_recv_parse_loop (request_st * const r, handler_ctx * const hctx)
             return HANDLER_ERROR;
         }
         uint32_t plen = ajp13_dec_uint16((uint8_t *)ptr+2);
+        if (0 == plen) {
+            log_error(errh, __FILE__, __LINE__,
+              "AJP13: packet received with invalid length");
+            return HANDLER_ERROR;
+        }
         if (plen > (unsigned int)rblen - 4)
             break; /* incomplete packet */
 
@@ -918,6 +924,11 @@ ajp13_recv_parse_loop (request_st * const r, handler_ctx * const hctx)
                   "AJP13: body received before headers");
                 return HANDLER_FINISHED;
             }
+            else if (plen < 3) {
+                log_error(errh, __FILE__, __LINE__,
+                  "AJP13: body packet received with invalid length");
+                return HANDLER_ERROR;
+            }
             else if (hctx->send_content_body) {
                 ptr = (char *)&header;
                 pklen = 7;
@@ -930,7 +941,7 @@ ajp13_recv_parse_loop (request_st * const r, handler_ctx * const hctx)
                 if (len > plen - 3) {
                     log_error(errh, __FILE__, __LINE__,
                       "AJP13: body packet received with invalid length");
-                    return HANDLER_FINISHED;
+                    return HANDLER_ERROR;
                 }
                 chunkqueue_mark_written(hctx->rb, 7);
                 if (0 == http_response_transfer_cqlen(r, hctx->rb, len)) {
@@ -950,7 +961,11 @@ ajp13_recv_parse_loop (request_st * const r, handler_ctx * const hctx)
             }
             break;
         case AJP13_GET_BODY_CHUNK:
-                        /*assert(3 == plen);*/
+            if (plen < 3) {
+                log_error(errh, __FILE__, __LINE__,
+                  "AJP13: get body chunk packet received with invalid length");
+                return HANDLER_ERROR;
+            }
             ptr = (char *)&header;
             pklen = 7;
             if (chunkqueue_peek_data(hctx->rb, &ptr, &pklen, errh, 0) < 0)
