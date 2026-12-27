@@ -37,6 +37,10 @@ __attribute_cold__
 void fdlog_files_cycle (fdlog_st *errh);
 
 __attribute_cold__
+__attribute_pure__
+const char * fdlog_files_fn (uint32_t i);
+
+__attribute_cold__
 int fdlog_pipes_waitpid_cb (pid_t pid);
 
 __attribute_cold__

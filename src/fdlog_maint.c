@@ -292,6 +292,13 @@ fdlog_files_cycle (fdlog_st * const errh)
 }
 
 
+const char *
+fdlog_files_fn (const uint32_t i)
+{
+    return i < fdlog_files.used ? fdlog_files.ptr[i]->fn : NULL;
+}
+
+
 static void
 fdlog_files_close (fdlog_st * const retain)
 {

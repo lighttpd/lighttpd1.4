@@ -17,6 +17,8 @@ CONFS=\
 	condition.conf \
 	core-condition.t \
 	fastcgi-responder.conf \
+	landlock.conf \
+	landlock.t \
 	LightyTest.pm \
 	mod-fastcgi.t \
 	mod-scgi.t \
