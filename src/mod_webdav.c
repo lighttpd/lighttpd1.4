@@ -5786,6 +5786,7 @@ mod_webdav_lock (request_st * const r, const plugin_config * const pconf)
             }
           #endif
             while (*p != ',' && *p != '\0') ++p;
+            if (*p == ',') ++p;
             while (*p == ' ' || *p == '\t') ++p;
         } while (*p != '\0');
     }
