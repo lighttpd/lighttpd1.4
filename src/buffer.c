@@ -56,6 +56,7 @@ static char* buffer_realloc(buffer * const restrict b, const size_t len) {
         for (sz = 256; sz < psz; sz <<= 1) ;
     }
     sz |= 1; /*(extra +1 for '\0' when needed buffer size is exact power-2)*/
+    force_assert(sz <= UINT32_MAX);
 
     b->size = sz;
     b->ptr = realloc(b->ptr, sz);
@@ -115,7 +116,7 @@ static char* buffer_string_prepare_append_resize(buffer * const restrict b, cons
 
 char* buffer_string_prepare_append(buffer * const b, const size_t size) {
     const uint32_t len = b->used ? b->used-1 : 0;
-    return (b->size - len >= size + 1)
+    return (size < b->size - len)
       ? b->ptr + len
       : buffer_string_prepare_append_resize(b, size);
 }
@@ -134,7 +135,7 @@ buffer_extend (buffer * const b, const size_t x)
     b->used += x + (0 == b->used);
   #else
     const uint32_t len = b->used ? b->used-1 : 0;
-    char * const s = (b->size - len >= x + 1)
+    char * const s = (x < b->size - len)
       ? b->ptr + len
       : buffer_string_prepare_append_resize(b, x);
     b->used = len+x+1;
@@ -159,6 +160,7 @@ void buffer_commit(buffer *b, size_t size)
 	}
   #endif
 
+	force_assert(sz <= UINT32_MAX);
 	b->used = sz;
 	b->ptr[sz - 1] = '\0';
 }
@@ -170,12 +172,12 @@ void buffer_copy_string(buffer * restrict b, const char * restrict s) {
 }
 
 void buffer_copy_string_len(buffer * const restrict b, const char * const restrict s, const size_t len) {
-    b->used = len + 1;
     char * const restrict d = (len < b->size)
       ? b->ptr
       : buffer_alloc_replace(b, len);
+    b->used = len + 1;
     d[len] = '\0';
-    memcpy(d, s, len);
+    if (len) memcpy(d, s, len);
 }
 
 __attribute_cold__ /*(reduce code size due to inlining)*/
@@ -196,34 +198,43 @@ void buffer_append_string(buffer * restrict b, const char * restrict s) {
  */
 
 void buffer_append_string_len(buffer * const restrict b, const char * const restrict s, const size_t len) {
-    memcpy(buffer_extend(b, len), s, len);
+    char * const restrict d = buffer_extend(b, len);
+    if (len) memcpy(d, s, len);
 }
 
 void buffer_append_str2(buffer * const restrict b, const char * const s1, const size_t len1, const char * const s2, const size_t len2) {
-    char * const restrict s = buffer_extend(b, len1+len2);
+    force_assert(len1 <= SIZE_MAX - len2);
+    char * restrict s = buffer_extend(b, len1+len2);
   #ifdef HAVE_MEMPCPY
-    mempcpy(mempcpy(s, s1, len1), s2, len2);
+    if (len1) s = mempcpy(s, s1, len1);
+    if (len2) mempcpy(s, s2, len2);
   #else
-    memcpy(s,      s1, len1);
-    memcpy(s+len1, s2, len2);
+    if (len1) { memcpy(s, s1, len1); s += len1; }
+    if (len2) memcpy(s, s2, len2);
   #endif
 }
 
 void buffer_append_str3(buffer * const restrict b, const char * const s1, const size_t len1, const char * const s2, const size_t len2, const char * const s3, const size_t len3) {
+    force_assert(len1 <= SIZE_MAX - len2);
+    force_assert(len1 + len2 <= SIZE_MAX - len3);
     char * restrict s = buffer_extend(b, len1+len2+len3);
   #ifdef HAVE_MEMPCPY
-    mempcpy(mempcpy(mempcpy(s, s1, len1), s2, len2), s3, len3);
+    if (len1) s = mempcpy(s, s1, len1);
+    if (len2) s = mempcpy(s, s2, len2);
+    if (len3) mempcpy(s, s3, len3);
   #else
-    memcpy(s,         s1, len1);
-    memcpy((s+=len1), s2, len2);
-    memcpy((s+=len2), s3, len3);
+    if (len1) { memcpy(s, s1, len1); s += len1; }
+    if (len2) { memcpy(s, s2, len2); s += len2; }
+    if (len3) memcpy(s, s3, len3);
   #endif
 }
 
 void buffer_append_iovec(buffer * const restrict b, const struct const_iovec * const iov, const size_t n) {
     size_t len = 0;
-    for (size_t i = 0; i < n; ++i)
+    for (size_t i = 0; i < n; ++i) {
+        force_assert(iov[i].iov_len <= SIZE_MAX - len);
         len += iov[i].iov_len;
+    }
     char *s = buffer_extend(b, len);
     for (size_t i = 0; i < n; ++i) {
         if (0 == iov[i].iov_len) continue;
@@ -237,6 +248,7 @@ void buffer_append_iovec(buffer * const restrict b, const struct const_iovec * c
 }
 
 void buffer_append_path_len(buffer * restrict b, const char * restrict a, size_t alen) {
+    force_assert(alen < SIZE_MAX);
     char * restrict s = buffer_string_prepare_append(b, alen+1);
   #ifdef _WIN32
     const int aslash = (alen && (a[0] == '/' || a[0] == '\\'));
@@ -260,14 +272,16 @@ void buffer_append_path_len(buffer * restrict b, const char * restrict a, size_t
     }
     b->used += alen;
     s[alen] = '\0';
-    memcpy(s, a, alen);
+    if (alen) memcpy(s, a, alen);
 }
 
 void
 buffer_copy_path_len2 (buffer * const restrict b, const char * const restrict s1, size_t len1, const char * const restrict s2, size_t len2)
 {
     /*(similar to buffer_copy_string_len(b, s1, len1) but combined allocation)*/
-    memcpy(buffer_string_prepare_copy(b, len1+len2+1), s1, len1);
+    force_assert(len1 < SIZE_MAX && len2 < SIZE_MAX - len1);
+    char * const restrict d = buffer_string_prepare_copy(b, len1+len2+1);
+    if (len1) memcpy(d, s1, len1);
     b->used = len1 + 1;                    /*('\0' byte will be written below)*/
 
     buffer_append_path_len(b, s2, len2);/*(choice: not inlined, special-cased)*/
@@ -432,7 +446,7 @@ int buffer_eq_icase_slen(const buffer * const b, const char * const s, const siz
 int buffer_eq_slen(const buffer * const b, const char * const s, const size_t slen) {
     /* Note: b must be initialized, i.e. 0 != b->used; uninitialized is not eq*/
     /* 1 = equal; 0 = not equal */ /* short string sizes expected (< INT_MAX) */
-    return (b->used == slen + 1 && 0 == memcmp(b->ptr, s, slen));
+    return (b->used == slen + 1 && (0 == slen || 0 == memcmp(b->ptr, s, slen)));
 }
 
 
@@ -442,7 +456,7 @@ int buffer_eq_slen(const buffer * const b, const char * const s, const size_t sl
 
 int buffer_is_equal(const buffer *a, const buffer *b) {
 	/* 1 = equal; 0 = not equal */
-	return (a->used == b->used && 0 == memcmp(a->ptr, b->ptr, a->used));
+	return (a->used == b->used && (0 == a->used || 0 == memcmp(a->ptr, b->ptr, a->used)));
 }
 
 
@@ -476,7 +490,7 @@ void buffer_substr_replace (buffer * const restrict b, const size_t offset,
         memmove(b->ptr+offset+rlen, b->ptr+offset+len, blen-offset-len);
     }
 
-    memcpy(b->ptr+offset, replace->ptr, rlen);
+    if (rlen) memcpy(b->ptr+offset, replace->ptr, rlen);
 
     if (rlen < len) {
         memmove(b->ptr+offset+rlen, b->ptr+offset+len, blen-offset-len);
@@ -486,6 +500,7 @@ void buffer_substr_replace (buffer * const restrict b, const size_t offset,
 
 
 void buffer_append_string_encoded_hex_lc(buffer * const restrict b, const char * const restrict s, size_t len) {
+    force_assert(len <= SIZE_MAX / 2);
     unsigned char * const p = (unsigned char *)buffer_extend(b, len*2);
     for (size_t i = 0; i < len; ++i) {
         p[(i<<1)]   = hex_chars_lc[(s[i] >> 4) & 0x0F];
@@ -494,6 +509,7 @@ void buffer_append_string_encoded_hex_lc(buffer * const restrict b, const char *
 }
 
 void buffer_append_string_encoded_hex_uc(buffer * const restrict b, const char * const restrict s, size_t len) {
+    force_assert(len <= SIZE_MAX / 2);
     unsigned char * const p = (unsigned char *)buffer_extend(b, len*2);
     for (size_t i = 0; i < len; ++i) {
         p[(i<<1)]   = hex_chars_uc[(s[i] >> 4) & 0x0F];
