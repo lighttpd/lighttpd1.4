@@ -533,6 +533,7 @@ $t->{RESPONSE} = [ { 'HTTP-Protocol' => 'HTTP/1.1', 'HTTP-Status' => 416, 'HTTP-
 <html lang="en">
  <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark">
   <title>416 Range Not Satisfiable</title>
  </head>
  <body>
@@ -555,6 +556,7 @@ $t->{RESPONSE} = [ { 'HTTP-Protocol' => 'HTTP/1.1', 'HTTP-Status' => 416, 'HTTP-
 <html lang="en">
  <head>
   <meta charset="UTF-8" />
+  <meta name="color-scheme" content="light dark">
   <title>416 Range Not Satisfiable</title>
  </head>
  <body>
