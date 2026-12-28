@@ -630,6 +630,7 @@ http_response_static_errdoc (request_st * const r)
       "<html lang=\"en\">\n"
       " <head>\n"
       "  <meta charset=\"UTF-8\" />\n"
+      "  <meta name=\"color-scheme\" content=\"light dark\">\n"
       "  <title>"));
     http_status_append(b, r->http_status);
     buffer_append_string_len(b, CONST_STR_LEN(
