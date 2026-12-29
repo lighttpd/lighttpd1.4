@@ -47,6 +47,11 @@ __attribute_pure__
 int sock_addr_is_addr_port_eq (const sock_addr *saddr1, const sock_addr *saddr2);
 #endif
 
+/* Compare the first 'bits' bits of a and b.  'bits' is expressed in
+ * the address family of 'a' (the configured CIDR mask), which must
+ * therefore be passed first; b may be an IPv4-mapped IPv6 address
+ * when a is IPv4, or an IPv4 address when a is IPv4-mapped IPv6
+ * (in which case bits > 96 address the embedded IPv4 address). */
 __attribute_pure__
 int sock_addr_is_addr_eq_bits(const sock_addr * restrict a, const sock_addr * restrict b, int bits);
 

@@ -556,7 +556,13 @@ static int is_proxy_trusted(const plugin_config *pconf, const char * const ip, s
          && 1 != sock_addr_inet_pton(&addr, addrstr, AF_INET6, 0)) return 0;
 
         for (uint32_t i = 0; i < aused; ++i) {
-            if (sock_addr_is_addr_eq_bits(&addr, &addrs[i].addr, addrs[i].bits))
+            /* bits are in the address family of the configured mask,
+             * so the mask must be the first argument (see sock_addr.h);
+             * passing the candidate first misinterprets an IPv4 CIDR
+             * such as 10.0.0.0/8 when the candidate is an IPv4-mapped
+             * IPv6 address (e.g. ::ffff:203.0.113.9 on a v4mapped
+             * socket), which matched every IPv4 client as trusted. */
+            if (sock_addr_is_addr_eq_bits(&addrs[i].addr, &addr, addrs[i].bits))
                 return 1;
         }
     }
