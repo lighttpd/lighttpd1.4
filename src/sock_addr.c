@@ -129,10 +129,12 @@ int sock_addr_is_addr_port_eq (const sock_addr *saddr1, const sock_addr *saddr2)
 
 
 int sock_addr_is_addr_eq_bits(const sock_addr *a, const sock_addr *b, int bits) {
+    if (bits < 0) return 0;
     switch (a->plain.sa_family) {
       case AF_INET:
       {
         uint32_t nm; /* build netmask */
+        if (bits > 96) bits -= 96; /* IPv6-form bits for embedded IPv4 */
         if (bits > 32) bits = 32;
         nm = htonl(~((1u << (32 - (0 != bits ? bits : 32))) - 1));
         if (b->plain.sa_family == AF_INET) {
@@ -169,8 +171,15 @@ int sock_addr_is_addr_eq_bits(const sock_addr *a, const sock_addr *b, int bits) 
         }
         else if (b->plain.sa_family == AF_INET
                  && IN6_IS_ADDR_V4MAPPED(&a->ipv6.sin6_addr)) {
-            uint32_t nm = bits < 128
-              ? htonl(~(~0u >> (bits > 96 ? bits - 96 : 0)))
+            /* bits > 96 address the embedded IPv4 address;
+             * bits <= 32 are IPv4 bits (e.g. ::ffff:10.0.0.0/8);
+             * bits in between end inside the IPv4-mapped prefix
+             * and are ambiguous, so fail closed rather than
+             * building a zero netmask that matches every address. */
+            if (bits > 32 && bits <= 96) return 0;
+            if (bits > 96) bits -= 96;
+            uint32_t nm = bits < 32
+              ? htonl(~(~0u >> bits))
               : ~0u;
           #ifdef s6_addr32
             in_addr_t x = a->ipv6.sin6_addr.s6_addr32[3];
