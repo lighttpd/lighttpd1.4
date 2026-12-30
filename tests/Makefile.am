@@ -20,6 +20,8 @@ CONFS=\
 	LightyTest.pm \
 	mod-fastcgi.t \
 	mod-scgi.t \
+	mod-webdav.t \
+	webdav.conf \
 	proxy.conf \
 	request.t \
 	scgi-responder.conf \
