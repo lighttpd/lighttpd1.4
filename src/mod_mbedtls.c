@@ -4862,7 +4862,7 @@ mod_mbedtls_ssl_conf_ciphersuites (server *srv, plugin_config_socket *s, buffer 
 
     /* ciphersuites list must be persistent for lifetime of mbedtls_ssl_config*/
     free(s->ciphersuites);
-    s->ciphersuites = ck_malloc(nids * sizeof(int));
+    s->ciphersuites = ck_calloc(nids, sizeof(int));
     memcpy(s->ciphersuites, ids, nids * sizeof(int));
 
     mbedtls_ssl_conf_ciphersuites(s->ssl_ctx, s->ciphersuites);
@@ -4949,7 +4949,7 @@ mod_mbedtls_ssl_conf_curves(server *srv, plugin_config_socket *s, const buffer *
 
     /* curves list must be persistent for lifetime of mbedtls_ssl_config */
     if (s->curves) free(s->curves);
-    s->curves = ck_malloc(nids * sizeof(mbedtls_ecp_group_id));
+    s->curves = ck_calloc(nids, sizeof(mbedtls_ecp_group_id));
     memcpy(s->curves, ids, nids * sizeof(mbedtls_ecp_group_id));
 
     mbedtls_ssl_conf_curves(s->ssl_ctx, s->curves);
@@ -5054,7 +5054,7 @@ mod_mbedtls_ssl_conf_curves(server *srv, plugin_config_socket *s, const buffer *
 
     /* curves list must be persistent for lifetime of mbedtls_ssl_config */
     if (s->curves) free(s->curves);
-    s->curves = ck_malloc(nids * sizeof(uint16_t));
+    s->curves = ck_calloc(nids, sizeof(uint16_t));
     memcpy(s->curves, ids, nids * sizeof(uint16_t));
 
     mbedtls_ssl_conf_groups(s->ssl_ctx, s->curves);

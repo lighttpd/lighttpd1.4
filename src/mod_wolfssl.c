@@ -853,7 +853,7 @@ mod_wolfssl_load_pem_file (const char *fn, log_error_st *errh, buffer ***chain)
             break;
         }
 
-        certs = ck_malloc((count+1) * sizeof(buffer *));
+        certs = ck_calloc(count+1, sizeof(buffer *));
         certs[count] = NULL;
         for (int i = 0; i < count; ++i)
             certs[i] = buffer_init();

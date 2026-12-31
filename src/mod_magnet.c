@@ -191,7 +191,7 @@ SETDEFAULTS_FUNC(mod_magnet_set_defaults) {
                 }
                 else {
                     script ** const a =
-                      ck_malloc((cpv->v.a->used+1)*sizeof(script *));
+                      ck_calloc(cpv->v.a->used+1, sizeof(script *));
                     for (uint32_t j = 0; j < cpv->v.a->used; ++j) {
                         data_string *ds = (data_string *)cpv->v.a->data[j];
                         if (buffer_is_blank(&ds->value)) {
