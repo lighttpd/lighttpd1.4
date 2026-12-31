@@ -22,6 +22,7 @@ set(T_FILES
 	core-condition.t
 	mod-fastcgi.t
 	mod-scgi.t
+	mod-webdav.t
 	cleanup.sh
 )
 

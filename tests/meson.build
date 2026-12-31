@@ -33,6 +33,7 @@ tests = [
 	'core-condition.t',
 	'mod-fastcgi.t',
 	'mod-scgi.t',
+	'mod-webdav.t',
 ]
 
 # just hope it will run the tests in the given order
