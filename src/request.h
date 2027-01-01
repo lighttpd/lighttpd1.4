@@ -145,6 +145,7 @@ struct request_st {
 
     http_method_t http_method;
     http_version_t http_version;
+    uint16_t proto_default_port; /* scheme port for this request */
 
     struct plugin_data_base *handler_module;
     void **plugin_ctx;           /* plugin connection specific config */

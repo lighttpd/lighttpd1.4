@@ -542,7 +542,7 @@ static handler_t http_response_comeback (request_st * const r)
     else /*(buffer_blank(&r->uri.authority) w/o code inline)*/
         buffer_copy_string_len(&r->uri.authority, CONST_STR_LEN(""));
 
-    int status = http_request_parse_target(r, r->con->proto_default_port);
+    int status = http_request_parse_target(r, r->proto_default_port);
     if (0 == status) {
         r->resp_fn_step = 0;
         r->conditional_is_valid = (1 << COMP_SERVER_SOCKET)

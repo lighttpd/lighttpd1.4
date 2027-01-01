@@ -1689,7 +1689,7 @@ static int magnet_reqhdr_set(lua_State *L) {
 
         buffer_copy_string_len_lc(r->tmp_buf, v.ptr, v.len);
         if (0 != http_request_host_policy(r->tmp_buf, r->conf.http_parseopts,
-                                          r->con->proto_default_port)) {
+                                          r->proto_default_port)) {
             log_error(r->conf.errh, __FILE__, __LINE__,
               "invalid char attempting to set request header Host: (%.*s)",
               (int)v.len, v.ptr);

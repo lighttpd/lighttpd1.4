@@ -8,7 +8,7 @@ BEGIN {
 
 use strict;
 use IO::Socket;
-use Test::More tests => 172;
+use Test::More tests => 173;
 use LightyTest;
 
 my $tf = LightyTest->new();
@@ -1645,6 +1645,24 @@ ok($tf->handle_http($t) == 0, 'cache-control HTTP/1.1 by modification time');
 
 
 ## mod_extforward
+
+$t->{REQUEST} = ( <<EOF
+GET /scheme-test.txt HTTP/1.1
+Host: www.example.org
+X-Forwarded-For: 192.0.2.1
+X-Forwarded-Proto: https
+
+GET /scheme-test.txt HTTP/1.1
+Host: www.example.org
+X-Forwarded-For: 192.0.2.1
+Connection: close
+EOF
+);
+$t->{RESPONSE} = [
+	{ 'HTTP-Protocol' => 'HTTP/1.1', 'HTTP-Status' => 200 },
+	{ 'HTTP-Protocol' => 'HTTP/1.1', 'HTTP-Status' => 403 }
+];
+ok($tf->handle_http($t) == 0, 'Forwarded scheme does not leak to next keep-alive request');
 
 $t->{REQUEST} = ( <<EOF
 GET /cgi.pl?env=REMOTE_ADDR HTTP/1.0
